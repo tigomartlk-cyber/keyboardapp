@@ -66,7 +66,7 @@ class KeyboardSurface(context: Context, theme: KeyboardTheme) : View(context) {
     private val themePreviewShaders = mutableMapOf<String, LinearGradient>()
     private var shaderWidth = 0
     private var shaderHeight = 0
-    private val particles = Array(18) { index ->
+    private val particles: Array<MotionParticle> = Array(18) { index ->
         MotionParticle(
             x = ((index * 37) % 97 + 1) / 100f,
             y = ((index * 61) % 93 + 3) / 100f,
@@ -79,7 +79,7 @@ class KeyboardSurface(context: Context, theme: KeyboardTheme) : View(context) {
     private var lastFrameNanos = 0L
     private var animationPosted = false
     private var animationsAllowed = true
-    private val frameCallback = Choreographer.FrameCallback { frameTimeNanos ->
+    private val frameCallback: Choreographer.FrameCallback = Choreographer.FrameCallback { frameTimeNanos ->
         if (!shouldAnimate()) {
             animationPosted = false
             lastFrameNanos = 0L
@@ -118,7 +118,7 @@ class KeyboardSurface(context: Context, theme: KeyboardTheme) : View(context) {
         "Sans Serif", "Sans Bold", "Sans Italic", "Sans Bold Italic", "Monospace", "Bubble",
         "Squared", "Small Caps"
     )
-    private val fontPickerChoices = buildList {
+    private val fontPickerChoices: List<PickerChoice> = buildList {
         add(PickerChoice("Text Off", { !fancyEnabled }, { listener?.onFancyStyleSelected(null) }))
         FancyFontConverter.Style.entries.forEachIndexed { index, style ->
             add(PickerChoice(fontStyleLabels[index], { selectedFancyStyle == style }, {
@@ -129,7 +129,7 @@ class KeyboardSurface(context: Context, theme: KeyboardTheme) : View(context) {
             add(PickerChoice(label, { false }, { listener?.onWrapperSelected(index) }))
         }
     }
-    private val themePickerChoices = ThemeEffectManager.catalog().map { choice ->
+    private val themePickerChoices: List<PickerChoice> = ThemeEffectManager.catalog().map { choice ->
         PickerChoice(choice.title, { selectedThemeKey == choice.key }, {
             listener?.onThemeSelected(choice.key)
         }, theme = choice)

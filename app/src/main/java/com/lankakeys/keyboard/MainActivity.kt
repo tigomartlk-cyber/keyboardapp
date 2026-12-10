@@ -106,10 +106,10 @@ class MainActivity : Activity() {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             themeRow.forEach { theme ->
                 val tile = ThemePreviewView(this, theme).apply {
-                    selected = selectedTheme == theme.key
+                    previewSelected = selectedTheme == theme.key
                     setOnClickListener {
                         preferences.edit().putString("keyboard_theme", theme.key).apply()
-                        themeTiles.forEach { it.selected = it === this }
+                        themeTiles.forEach { it.previewSelected = it === this }
                     }
                 }
                 themeTiles += tile
@@ -141,7 +141,7 @@ class MainActivity : Activity() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val keyRect = RectF()
         private var shader: LinearGradient? = null
-        var selected = false
+        var previewSelected = false
             set(value) { field = value; invalidate() }
 
         init {
@@ -177,9 +177,9 @@ class MainActivity : Activity() {
             paint.textSize = dp(9).toFloat()
             val status = if (theme.motion == BackgroundMotion.STATIC) "STATIC" else "ANIMATED"
             canvas.drawText(status, dp(8).toFloat(), height - dp(7).toFloat(), paint)
-            paint.color = if (selected) theme.accent else Color.argb(110, 255, 255, 255)
+            paint.color = if (previewSelected) theme.accent else Color.argb(110, 255, 255, 255)
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = if (selected) dp(2).toFloat() else dp(1).toFloat()
+            paint.strokeWidth = if (previewSelected) dp(2).toFloat() else dp(1).toFloat()
             canvas.drawRoundRect(1f, 1f, width - 1f, height - 1f, dp(7).toFloat(), dp(7).toFloat(), paint)
             paint.style = Paint.Style.FILL
         }
