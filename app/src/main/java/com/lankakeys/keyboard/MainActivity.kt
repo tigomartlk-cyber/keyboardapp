@@ -19,6 +19,8 @@ import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.transition.AutoTransition
+import android.transition.TransitionManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
@@ -123,6 +125,7 @@ class MainActivity : ComponentActivity() {
 
     private fun showTab(tab: Tab) {
         activeTab = tab
+        TransitionManager.beginDelayedTransition(screenHost, AutoTransition().apply { duration = 150L })
         screenHost.removeAllViews()
         screenHost.addView(when (tab) {
             Tab.THEME -> buildThemeTab()
@@ -172,7 +175,7 @@ class MainActivity : ComponentActivity() {
         content.addView(categoryScroll)
 
         val activeTheme = ThemeEffectManager.fromPreferences(preferences)
-        addSectionLabel(content, "ACTIVE PREVIEW", 10f, Color.rgb(103, 116, 107), 14)
+        addSectionLabel(content, "ACTIVE  ·  ${activeTheme.title.uppercase()}", 10f, Color.rgb(38, 112, 88), 14)
         content.addView(ThemePreviewView(this, activeTheme, true), LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(126)
         ).apply { setMargins(0, dp(4), 0, dp(12)) })
@@ -204,6 +207,7 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(15))
             background = roundedBackground(Color.WHITE, 9)
+            elevation = dp(2).toFloat()
         }
         card.addView(TextView(this).apply {
             text = "DIY Theme"
@@ -547,6 +551,12 @@ class MainActivity : ComponentActivity() {
             isClickable = true
             isFocusable = true
             contentDescription = "${initialTheme.title} theme preview"
+            elevation = dp(1).toFloat()
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                setStroke(dp(1), Color.rgb(223, 230, 224))
+                cornerRadius = dp(8).toFloat()
+            }
         }
 
         override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {

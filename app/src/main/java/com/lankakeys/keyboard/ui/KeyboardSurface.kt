@@ -56,6 +56,8 @@ class KeyboardSurface(context: Context, theme: KeyboardTheme) : View(context) {
         set(value) { field = value; clipboardScrollOffset = clipboardScrollOffset.coerceAtMost(maxClipboardOffset()); invalidate() }
     var suggestions: List<String> = emptyList()
         set(value) { field = value; invalidate() }
+    var selectedSuggestionIndex: Int = 0
+        set(value) { field = value.coerceIn(0, (suggestions.size - 1).coerceAtLeast(0)); invalidate() }
     var showNumberRow = false
         set(value) { field = value; invalidate() }
     var shifted = false
@@ -450,16 +452,16 @@ class KeyboardSurface(context: Context, theme: KeyboardTheme) : View(context) {
     }
 
     private fun drawToolbar(canvas: Canvas) {
-        val languageWidth = width * 0.48f / 3f
+        val languageSegmentWidth = width * 0.51f / 3f
         InputLanguage.entries.forEachIndexed { index, language ->
-            val rect = RectF(index * languageWidth + gap, gap / 2,
-                (index + 1) * languageWidth - gap / 2, toolbarHeight - gap / 2)
+            val rect = RectF(index * languageSegmentWidth + gap, gap / 2,
+                (index + 1) * languageSegmentWidth - gap / 2, toolbarHeight - gap / 2)
             drawKey(canvas, rect, language.shortLabel, highlighted = language == selectedLanguage)
             bounds += KeyBounds(rect, language.shortLabel, onTap = { listener?.onLanguageSelected(language) })
         }
-        val toolWidth = width * 0.52f / toolbarLabels.size
+        val toolWidth = width * 0.49f / toolbarLabels.size
         toolbarLabels.indices.forEach { index ->
-            val left = width * 0.48f + index * toolWidth
+            val left = width * 0.51f + index * toolWidth
             val rect = RectF(left + gap / 2, gap / 2, left + toolWidth - gap / 2, toolbarHeight - gap / 2)
             drawKey(canvas, rect, toolbarLabels[index], highlighted = panel == toolbarPanels[index])
             val action = toolbarActions[index]
@@ -469,7 +471,7 @@ class KeyboardSurface(context: Context, theme: KeyboardTheme) : View(context) {
     }
 
     private fun drawSuggestions(canvas: Canvas, top: Float) {
-        paint.color = theme.keyColor
+        paint.color = Color.argb(224, Color.red(theme.keyColor), Color.green(theme.keyColor), Color.blue(theme.keyColor))
         canvas.drawRect(0f, top, width.toFloat(), top + suggestionHeight, paint)
         if (suggestions.isEmpty()) {
             paint.color = theme.foreground
@@ -480,10 +482,22 @@ class KeyboardSurface(context: Context, theme: KeyboardTheme) : View(context) {
             paint.alpha = 255
             return
         }
-        val cell = width / max(1, suggestions.size).toFloat()
-        suggestions.take(3).forEachIndexed { index, value ->
+        val visible = suggestions.take(3)
+        val cell = width / max(1, visible.size).toFloat()
+        visible.forEachIndexed { index, value ->
             val rect = RectF(index * cell + gap, top + gap / 2, (index + 1) * cell - gap, top + suggestionHeight - gap / 2)
-            drawKey(canvas, rect, value, highlighted = index == 0)
+            val selected = index == selectedSuggestionIndex
+            paint.color = if (selected) theme.keyPressed else Color.argb(82,
+                Color.red(theme.foreground), Color.green(theme.foreground), Color.blue(theme.foreground))
+            canvas.drawRoundRect(rect, radius, radius, paint)
+            paint.color = theme.foreground
+            paint.textSize = 14f * density
+            paint.textAlign = Paint.Align.CENTER
+            val maxWidth = rect.width() - 10f * density
+            var display = value
+            while (display.isNotEmpty() && paint.measureText(display) > maxWidth) display = display.dropLast(1)
+            if (display != value && display.isNotEmpty()) display = display.dropLast(1) + "…"
+            canvas.drawText(display, rect.centerX(), rect.centerY() - (paint.ascent() + paint.descent()) / 2, paint)
             bounds += KeyBounds(rect, value, suggestionIndex = index)
         }
     }

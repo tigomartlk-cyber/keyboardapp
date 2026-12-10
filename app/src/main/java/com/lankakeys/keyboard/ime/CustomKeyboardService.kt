@@ -124,8 +124,13 @@ class CustomKeyboardService : InputMethodService(), KeyboardSurface.Listener {
 
     override fun onSuggestionSelected(index: Int) {
         val candidate = transliterator.candidates(romanWord.toString()).getOrNull(index) ?: return
-        selectedCandidate = candidate
-        currentInputConnection?.setComposingText(candidate, 1)
+        val connection = currentInputConnection ?: return
+        connection.setComposingText(candidate, 1)
+        connection.commitText("$candidate ", 1)
+        connection.finishComposingText()
+        romanWord.clear()
+        selectedCandidate = null
+        keyboard.suggestions = emptyList()
     }
 
     override fun onLanguageSelected(language: InputLanguage) {
@@ -207,7 +212,7 @@ class CustomKeyboardService : InputMethodService(), KeyboardSurface.Listener {
     }
 
     private fun updateSinglish(value: String) {
-        if (!value.firstOrNull().let { it?.isLetter() == true }) {
+        if (value.isEmpty() || value.any { !it.isLetter() }) {
             commitCurrentComposition()
             currentInputConnection?.commitText(value, 1)
             return
@@ -222,12 +227,15 @@ class CustomKeyboardService : InputMethodService(), KeyboardSurface.Listener {
     private fun commitSpace() {
         if (language == InputLanguage.SINGLISH) commitCurrentComposition()
         currentInputConnection?.commitText(" ", 1)
-        romanWord.clear()
         refreshSuggestions()
     }
 
     private fun commitCurrentComposition() {
-        val connection = currentInputConnection ?: return
+        val connection = currentInputConnection ?: run {
+            romanWord.clear()
+            selectedCandidate = null
+            return
+        }
         if (romanWord.isNotEmpty()) {
             connection.setComposingText(selectedCandidate ?: transliterator.transliterate(romanWord.toString()), 1)
             connection.finishComposingText()
