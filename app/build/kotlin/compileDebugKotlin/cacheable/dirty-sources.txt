@@ -1,0 +1,7 @@
+C:\dev\app\src\main\java\com\lankakeys\keyboard\MainActivity.kt
+C:\dev\app\src\main\java\com\lankakeys\keyboard\core\FancyFontConverter.kt
+C:\dev\app\src\main\java\com\lankakeys\keyboard\core\SinglishTransliterator.kt
+C:\dev\app\src\main\java\com\lankakeys\keyboard\ime\CustomKeyboardService.kt
+C:\dev\app\src\main\java\com\lankakeys\keyboard\core\ClipboardHistoryManager.kt
+C:\dev\app\src\main\java\com\lankakeys\keyboard\ui\KeyboardSurface.kt
+C:\dev\app\src\main\java\com\lankakeys\keyboard\ui\ThemeEffectManager.kt

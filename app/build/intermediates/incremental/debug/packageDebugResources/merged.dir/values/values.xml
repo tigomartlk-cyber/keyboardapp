@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LankaKeys</string>
+    <string name="ime_name">LankaKeys Sinhala Keyboard</string>
+    <string name="subtype_english">English (Sri Lanka)</string>
+    <string name="subtype_sinhala">Sinhala</string>
+    <style name="Theme.LankaKeys" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#176B5B</item>
+        <item name="colorSecondary">#E38B42</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">?attr/colorSurface</item>
+        <item name="android:navigationBarColor">?attr/colorSurface</item>
+    </style>
+</resources>

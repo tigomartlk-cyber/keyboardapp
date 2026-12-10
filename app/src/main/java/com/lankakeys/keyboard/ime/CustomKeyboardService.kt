@@ -40,7 +40,7 @@ class CustomKeyboardService : InputMethodService(), KeyboardSurface.Listener {
         val theme = ThemeEffectManager.fromPreferences(prefs)
         keyboard = KeyboardSurface(this, theme).apply {
             listener = this@CustomKeyboardService
-            selectedThemeKey = prefs.getString("keyboard_theme", "island") ?: "island"
+            selectedThemeKey = theme.key
             selectedLanguage = language
             fancyEnabled = this@CustomKeyboardService.fancyEnabled
             selectedFancyStyle = this@CustomKeyboardService.fancyStyle
@@ -60,12 +60,14 @@ class CustomKeyboardService : InputMethodService(), KeyboardSurface.Listener {
 
     override fun onStartInputView(info: android.view.inputmethod.EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        if (::keyboard.isInitialized) keyboard.setAnimationsAllowed(true)
         romanWord.clear()
         selectedCandidate = null
         clipboard.startWatching()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        if (::keyboard.isInitialized) keyboard.setAnimationsAllowed(false)
         clipboard.stopWatching()
         super.onFinishInputView(finishingInput)
     }

@@ -3,10 +3,13 @@ package com.lankakeys.keyboard.ui
 import android.content.Context
 import android.animation.ValueAnimator
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Path
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
+import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
 import com.lankakeys.keyboard.core.ClipboardHistoryManager
@@ -55,6 +58,41 @@ class KeyboardSurface(context: Context, theme: KeyboardTheme) : View(context) {
         set(value) { field = value; invalidate() }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val effectPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val effectRect = RectF()
+    private val auroraPath = Path()
+    private var backgroundShader: LinearGradient? = null
+    private val themePreviewShaders = mutableMapOf<String, LinearGradient>()
+    private var shaderWidth = 0
+    private var shaderHeight = 0
+    private val particles = Array(18) { index ->
+        MotionParticle(
+            x = ((index * 37) % 97 + 1) / 100f,
+            y = ((index * 61) % 93 + 3) / 100f,
+            speed = 0.035f + (index % 5) * 0.012f,
+            size = 0.55f + (index % 4) * 0.16f,
+            phase = index * 0.71f
+        )
+    }
+    private var animationTimeSeconds = 0f
+    private var lastFrameNanos = 0L
+    private var animationPosted = false
+    private var animationsAllowed = true
+    private val frameCallback = Choreographer.FrameCallback { frameTimeNanos ->
+        if (!shouldAnimate()) {
+            animationPosted = false
+            lastFrameNanos = 0L
+        } else {
+            if (lastFrameNanos != 0L) {
+                val delta = ((frameTimeNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                animationTimeSeconds += delta
+            }
+            lastFrameNanos = frameTimeNanos
+            invalidate()
+            Choreographer.getInstance().postFrameCallback(frameCallback)
+        }
+    }
     private val bounds = mutableListOf<KeyBounds>()
     private var downKey: KeyBounds? = null
     private var downX = 0f
@@ -72,6 +110,30 @@ class KeyboardSurface(context: Context, theme: KeyboardTheme) : View(context) {
     private val suggestionHeight = 34f * density
     private val gap = 4f * density
     private val radius = 7f * density
+    private val toolbarLabels = arrayOf("Aa", "◐", "▤", "☺")
+    private val toolbarPanels = arrayOf(Panel.FONTS, Panel.THEMES, Panel.CLIPBOARD, Panel.EMOJI)
+    private val toolbarActions = arrayOf(Action.STYLE, Action.THEMES, Action.CLIPBOARD, Action.EMOJI)
+    private val fontStyleLabels = arrayOf(
+        "Bold", "Italic", "Bold Italic", "Script", "Bold Script", "Gothic", "Double Struck",
+        "Sans Serif", "Sans Bold", "Sans Italic", "Sans Bold Italic", "Monospace", "Bubble",
+        "Squared", "Small Caps"
+    )
+    private val fontPickerChoices = buildList {
+        add(PickerChoice("Text Off", { !fancyEnabled }, { listener?.onFancyStyleSelected(null) }))
+        FancyFontConverter.Style.entries.forEachIndexed { index, style ->
+            add(PickerChoice(fontStyleLabels[index], { selectedFancyStyle == style }, {
+                listener?.onFancyStyleSelected(style)
+            }))
+        }
+        listOf("★ Wrapper", "Floral", "Quote").forEachIndexed { index, label ->
+            add(PickerChoice(label, { false }, { listener?.onWrapperSelected(index) }))
+        }
+    }
+    private val themePickerChoices = ThemeEffectManager.catalog().map { choice ->
+        PickerChoice(choice.title, { selectedThemeKey == choice.key }, {
+            listener?.onThemeSelected(choice.key)
+        }, theme = choice)
+    }
 
     private data class KeyBounds(
         val rect: RectF,
@@ -86,11 +148,10 @@ class KeyboardSurface(context: Context, theme: KeyboardTheme) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val background = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(),
-                theme.backgroundStart, theme.backgroundEnd, Shader.TileMode.CLAMP)
-        }
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), background)
+        ensureBackgroundShader()
+        backgroundPaint.shader = backgroundShader
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), backgroundPaint)
+        drawAnimatedBackground(canvas)
         if (theme.neonBorder) drawNeonBorder(canvas)
         bounds.clear()
         drawToolbar(canvas)
@@ -116,7 +177,205 @@ class KeyboardSurface(context: Context, theme: KeyboardTheme) : View(context) {
     fun applyTheme(theme: KeyboardTheme, key: String) {
         this.theme = theme
         selectedThemeKey = key
+        backgroundShader = null
         invalidate()
+        updateAnimationState()
+    }
+
+    fun setAnimationsAllowed(allowed: Boolean) {
+        animationsAllowed = allowed
+        updateAnimationState()
+    }
+
+    private data class MotionParticle(val x: Float, val y: Float, val speed: Float, val size: Float, val phase: Float)
+
+    private fun ensureBackgroundShader() {
+        if (width <= 0 || height <= 0) return
+        if (backgroundShader == null || shaderWidth != width || shaderHeight != height) {
+            shaderWidth = width
+            shaderHeight = height
+            backgroundShader = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(),
+                theme.backgroundStart, theme.backgroundEnd, Shader.TileMode.CLAMP)
+        }
+    }
+
+    private fun shouldAnimate(): Boolean = animationsAllowed && isAttachedToWindow && isShown &&
+        theme.motion != BackgroundMotion.STATIC
+
+    private fun updateAnimationState() {
+        val needsFrames = shouldAnimate()
+        if (needsFrames && !animationPosted) {
+            animationPosted = true
+            lastFrameNanos = 0L
+            Choreographer.getInstance().postFrameCallback(frameCallback)
+        } else if (!needsFrames && animationPosted) {
+            Choreographer.getInstance().removeFrameCallback(frameCallback)
+            animationPosted = false
+            lastFrameNanos = 0L
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        updateAnimationState()
+    }
+
+    override fun onDetachedFromWindow() {
+        Choreographer.getInstance().removeFrameCallback(frameCallback)
+        animationPosted = false
+        lastFrameNanos = 0L
+        rippleAnimator?.cancel()
+        rippleAnimator = null
+        super.onDetachedFromWindow()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        updateAnimationState()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        updateAnimationState()
+    }
+
+    override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight)
+        backgroundShader = null
+        themePreviewShaders.clear()
+        ensureBackgroundShader()
+    }
+
+    private fun drawAnimatedBackground(canvas: Canvas) {
+        when (theme.motion) {
+            BackgroundMotion.STATIC -> Unit
+            BackgroundMotion.BUTTERFLY -> drawButterflies(canvas)
+            BackgroundMotion.ANIMALS -> drawPawsAndFireflies(canvas)
+            BackgroundMotion.SNOW -> drawSnow(canvas)
+            BackgroundMotion.AURORA -> drawAurora(canvas)
+        }
+    }
+
+    private fun drawButterflies(canvas: Canvas) {
+        val time = animationTimeSeconds
+        for (particle in particles) {
+            val x = (particle.x + kotlin.math.sin(time * 0.55f + particle.phase) * 0.045f) * width
+            val y = wrapped(particle.y + time * particle.speed, 1.12f) * height
+            val size = particle.size * density * 7f
+            val flap = 0.42f + kotlin.math.abs(kotlin.math.sin(time * 5.2f + particle.phase)) * 0.58f
+            effectPaint.color = if (particle.phase.toInt() % 2 == 0) theme.accent else Color.rgb(249, 235, 190)
+            effectPaint.alpha = 92
+            effectPaint.style = Paint.Style.FILL
+            canvas.save()
+            canvas.scale(flap, 1f, x, y)
+            effectRect.set(x - size * 1.7f, y - size, x - size * 0.1f, y + size * 0.8f)
+            canvas.drawOval(effectRect, effectPaint)
+            effectRect.set(x + size * 0.1f, y - size, x + size * 1.7f, y + size * 0.8f)
+            canvas.drawOval(effectRect, effectPaint)
+            effectPaint.color = theme.foreground
+            effectPaint.alpha = 90
+            effectPaint.strokeWidth = density
+            canvas.drawLine(x, y - size * 0.7f, x, y + size, effectPaint)
+            canvas.restore()
+        }
+    }
+
+    private fun drawPawsAndFireflies(canvas: Canvas) {
+        val time = animationTimeSeconds
+        for (index in particles.indices) {
+            val particle = particles[index]
+            val x = (particle.x + kotlin.math.sin(time * 0.28f + particle.phase) * 0.025f) * width
+            val y = wrapped(particle.y + time * particle.speed * 0.38f, 1.08f) * height
+            val size = (4f + particle.size * 5f) * density
+            if (index % 3 == 0) {
+                effectPaint.color = Color.rgb(247, 218, 183)
+                effectPaint.alpha = 42
+                canvas.drawCircle(x, y + size * 0.35f, size * 0.62f, effectPaint)
+                canvas.drawCircle(x - size * 0.68f, y - size * 0.52f, size * 0.3f, effectPaint)
+                canvas.drawCircle(x - size * 0.22f, y - size * 0.87f, size * 0.3f, effectPaint)
+                canvas.drawCircle(x + size * 0.28f, y - size * 0.87f, size * 0.3f, effectPaint)
+                canvas.drawCircle(x + size * 0.72f, y - size * 0.48f, size * 0.3f, effectPaint)
+            } else {
+                val pulse = 0.4f + 0.6f * kotlin.math.abs(kotlin.math.sin(time * 2.2f + particle.phase))
+                effectPaint.color = Color.rgb(255, 227, 145)
+                effectPaint.alpha = (28 + pulse * 48).toInt()
+                canvas.drawCircle(x, y, size * (0.25f + pulse * 0.15f), effectPaint)
+            }
+        }
+    }
+
+    private fun drawSnow(canvas: Canvas) {
+        val time = animationTimeSeconds
+        effectPaint.color = Color.WHITE
+        effectPaint.style = Paint.Style.STROKE
+        effectPaint.strokeWidth = 1.2f * density
+        for (index in particles.indices) {
+            val particle = particles[index]
+            val drift = kotlin.math.sin(time * 0.65f + particle.phase) * 0.035f
+            val x = (particle.x + drift) * width
+            val y = wrapped(particle.y + time * (particle.speed + 0.025f), 1.08f) * height
+            val radius = (1.2f + particle.size * 1.4f) * density
+            effectPaint.alpha = (75 + particle.size * 70).toInt().coerceAtMost(170)
+            canvas.drawCircle(x, y, radius, effectPaint)
+            if (index % 3 == 0) {
+                canvas.drawLine(x - radius, y, x + radius, y, effectPaint)
+                canvas.drawLine(x, y - radius, x, y + radius, effectPaint)
+            }
+        }
+        effectPaint.style = Paint.Style.FILL
+        for (index in 0 until 7) {
+            val x = (index + 0.5f) * width / 7f
+            val pulse = 0.55f + 0.45f * kotlin.math.sin(time * 1.8f + index * 0.9f)
+            effectPaint.color = if (index % 2 == 0) Color.rgb(255, 218, 126) else Color.rgb(255, 137, 116)
+            effectPaint.alpha = (85 + pulse * 120).toInt()
+            canvas.drawCircle(x, toolbarHeight * 0.25f, (2f + pulse * 2f) * density, effectPaint)
+        }
+        effectPaint.alpha = 255
+    }
+
+    private fun drawAurora(canvas: Canvas) {
+        val time = animationTimeSeconds
+        effectPaint.style = Paint.Style.STROKE
+        effectPaint.strokeWidth = 15f * density
+        effectPaint.strokeCap = Paint.Cap.ROUND
+        for (index in 0..2) {
+            val baseline = height * (0.32f + index * 0.24f)
+            val wave = kotlin.math.sin(time * 0.38f + index) * height * 0.055f
+            auroraPath.reset()
+            auroraPath.moveTo(-width * 0.1f, baseline + wave)
+            auroraPath.cubicTo(width * 0.25f, baseline - wave, width * 0.55f,
+                baseline + wave * 1.5f, width * 1.1f, baseline - wave * 0.6f)
+            effectPaint.color = when (index) {
+                0 -> theme.accent
+                1 -> Color.rgb(65, 220, 196)
+                else -> Color.rgb(128, 113, 241)
+            }
+            effectPaint.alpha = 30
+            canvas.drawPath(auroraPath, effectPaint)
+            effectPaint.strokeWidth = 2f * density
+            effectPaint.alpha = 56
+            canvas.drawPath(auroraPath, effectPaint)
+            effectPaint.strokeWidth = 15f * density
+        }
+        effectPaint.style = Paint.Style.FILL
+        effectPaint.strokeCap = Paint.Cap.BUTT
+
+        if (rippleProgress < 1f) {
+            effectPaint.color = theme.accent
+            effectPaint.alpha = ((1f - rippleProgress) * 125).toInt()
+            for (spark in 0..5) {
+                val angle = spark * (Math.PI.toFloat() / 3f)
+                val distance = (10f + rippleProgress * 27f) * density
+                canvas.drawCircle(rippleX + kotlin.math.cos(angle) * distance,
+                    rippleY + kotlin.math.sin(angle) * distance, (1.2f + (1f - rippleProgress)) * density, effectPaint)
+            }
+            effectPaint.alpha = 255
+        }
+    }
+
+    private fun wrapped(value: Float, limit: Float): Float {
+        val result = value % limit
+        return if (result < 0f) result + limit else result
     }
 
     private fun drawToolbar(canvas: Canvas) {
@@ -127,22 +386,20 @@ class KeyboardSurface(context: Context, theme: KeyboardTheme) : View(context) {
             drawKey(canvas, rect, language.shortLabel, highlighted = language == selectedLanguage)
             bounds += KeyBounds(rect, language.shortLabel, onTap = { listener?.onLanguageSelected(language) })
         }
-        val tools = listOf(
-            Triple("Aa", Panel.FONTS, Action.STYLE),
-            Triple("◐", Panel.THEMES, Action.THEMES),
-            Triple("▤", Panel.CLIPBOARD, Action.CLIPBOARD),
-            Triple("☺", Panel.EMOJI, Action.EMOJI)
-        )
-        val toolWidth = width * 0.52f / tools.size
-        tools.forEachIndexed { index, (label, toolPanel, action) ->
+        val toolWidth = width * 0.52f / toolbarLabels.size
+        toolbarLabels.indices.forEach { index ->
             val left = width * 0.48f + index * toolWidth
             val rect = RectF(left + gap / 2, gap / 2, left + toolWidth - gap / 2, toolbarHeight - gap / 2)
-            drawKey(canvas, rect, label, highlighted = panel == toolPanel)
-            bounds += KeyBounds(rect, label, action = action, onTap = { listener?.onAction(action) })
+            drawKey(canvas, rect, toolbarLabels[index], highlighted = panel == toolbarPanels[index])
+            val action = toolbarActions[index]
+            bounds += KeyBounds(rect, toolbarLabels[index], action = action,
+                onTap = { listener?.onAction(action) })
         }
     }
 
     private fun drawSuggestions(canvas: Canvas, top: Float) {
+        paint.color = theme.keyColor
+        canvas.drawRect(0f, top, width.toFloat(), top + suggestionHeight, paint)
         if (suggestions.isEmpty()) {
             paint.color = theme.foreground
             paint.alpha = 145
@@ -198,31 +455,60 @@ class KeyboardSurface(context: Context, theme: KeyboardTheme) : View(context) {
         KeyBoundsSpec(letter.toString(), value = letter.toString())
     }
 
-    private data class PickerChoice(val label: String, val selected: Boolean, val onTap: () -> Unit)
+    private data class PickerChoice(
+        val label: String,
+        val isSelected: () -> Boolean,
+        val onTap: () -> Unit,
+        val theme: KeyboardTheme? = null
+    )
 
     private fun drawFontPicker(canvas: Canvas) {
-        val styles = FancyFontConverter.Style.entries
-        val styleLabels = listOf("Bold", "Italic", "Bold Italic", "Script", "Bubble", "Gothic", "Small Caps")
-        val choices = listOf(PickerChoice("Text Off", !fancyEnabled) {
-            listener?.onFancyStyleSelected(null)
-        }) + styles.mapIndexed { index, style ->
-            PickerChoice(styleLabels[index], selectedFancyStyle == style) {
-                listener?.onFancyStyleSelected(style)
-            }
-        } + listOf("★ Wrapper", "Floral", "Quote").mapIndexed { index, label ->
-            PickerChoice(label, false) { listener?.onWrapperSelected(index) }
-        }
-        drawPickerGrid(canvas, choices, columns = 3)
+        drawPickerGrid(canvas, fontPickerChoices, columns = 4)
     }
 
     private fun drawThemePicker(canvas: Canvas) {
-        val themes = listOf(
-            "island" to "Island", "jade" to "Jade", "light" to "Light",
-            "midnight" to "Midnight", "neon" to "Neon", "aurora" to "Aurora"
-        )
-        drawPickerGrid(canvas, themes.map { (key, label) ->
-            PickerChoice(label, selectedThemeKey == key) { listener?.onThemeSelected(key) }
-        }, columns = 2)
+        val columns = 2
+        val top = toolbarHeight + gap
+        val cellWidth = width / columns.toFloat()
+        val cellHeight = (height - top - gap) / ((themePickerChoices.size + columns - 1) / columns)
+        themePickerChoices.forEachIndexed { index, choice ->
+            val themeChoice = choice.theme ?: return@forEachIndexed
+            val column = index % columns
+            val row = index / columns
+            val rect = RectF(column * cellWidth + gap, top + row * cellHeight + gap,
+                (column + 1) * cellWidth - gap, top + (row + 1) * cellHeight - gap)
+            drawThemePreview(canvas, rect, themeChoice, choice.isSelected())
+            bounds += KeyBounds(rect, choice.label, onTap = choice.onTap)
+        }
+    }
+
+    private fun drawThemePreview(canvas: Canvas, rect: RectF, choice: KeyboardTheme, selected: Boolean) {
+        effectPaint.shader = themePreviewShaders[choice.key] ?: LinearGradient(
+            rect.left, rect.top, rect.right, rect.bottom,
+            choice.backgroundStart, choice.backgroundEnd, Shader.TileMode.CLAMP
+        ).also { themePreviewShaders[choice.key] = it }
+        canvas.drawRoundRect(rect, radius, radius, effectPaint)
+        effectPaint.shader = null
+        val capTop = rect.top + rect.height() * 0.43f
+        effectPaint.color = choice.keyColor
+        for (index in 0..2) {
+            val left = rect.left + rect.width() * (0.12f + index * 0.27f)
+            effectRect.set(left, capTop, left + rect.width() * 0.21f, capTop + rect.height() * 0.24f)
+            canvas.drawRoundRect(effectRect, radius * 0.55f, radius * 0.55f, effectPaint)
+        }
+        paint.color = choice.foreground
+        paint.textAlign = Paint.Align.LEFT
+        paint.textSize = 11f * density
+        canvas.drawText(choice.title, rect.left + 8f * density, rect.top + 16f * density, paint)
+        paint.textSize = 8f * density
+        val subtitle = if (choice.motion == BackgroundMotion.STATIC) "STATIC" else "ANIMATED"
+        paint.color = choice.accent
+        canvas.drawText(subtitle, rect.left + 8f * density, rect.bottom - 7f * density, paint)
+        paint.color = if (selected) choice.accent else Color.argb(110, 255, 255, 255)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = if (selected) 2f * density else density
+        canvas.drawRoundRect(rect, radius, radius, paint)
+        paint.style = Paint.Style.FILL
     }
 
     private fun drawPickerGrid(canvas: Canvas, choices: List<PickerChoice>, columns: Int) {
@@ -236,7 +522,7 @@ class KeyboardSurface(context: Context, theme: KeyboardTheme) : View(context) {
             val row = index / columns
             val rect = RectF(column * cellWidth + gap, top + row * cellHeight + gap,
                 (column + 1) * cellWidth - gap, top + (row + 1) * cellHeight - gap)
-            drawKey(canvas, rect, choice.label, highlighted = choice.selected)
+            drawKey(canvas, rect, choice.label, highlighted = choice.isSelected())
             bounds += KeyBounds(rect, choice.label, onTap = choice.onTap)
         }
     }
@@ -322,15 +608,19 @@ class KeyboardSurface(context: Context, theme: KeyboardTheme) : View(context) {
 
     private fun drawNeonBorder(canvas: Canvas) {
         paint.style = Paint.Style.STROKE
-        listOf(12, 28, 62, 255).forEachIndexed { index, alpha ->
+        for (index in neonAlphas.indices) {
             paint.color = theme.accent
-            paint.alpha = alpha
+            paint.alpha = neonAlphas[index]
             paint.strokeWidth = (7 - index * 1.5f) * density
             val inset = (index * 1.4f + 1f) * density
             canvas.drawRoundRect(inset, inset, width - inset, height - inset, radius, radius, paint)
         }
         paint.alpha = 255
         paint.style = Paint.Style.FILL
+    }
+
+    private companion object {
+        val neonAlphas = intArrayOf(12, 28, 62, 255)
     }
 
     private fun drawKeyPreview(canvas: Canvas) {
@@ -424,11 +714,5 @@ class KeyboardSurface(context: Context, theme: KeyboardTheme) : View(context) {
     override fun performClick(): Boolean {
         super.performClick()
         return true
-    }
-
-    override fun onDetachedFromWindow() {
-        rippleAnimator?.cancel()
-        rippleAnimator = null
-        super.onDetachedFromWindow()
     }
 }
