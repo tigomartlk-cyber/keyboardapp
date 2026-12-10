@@ -6,7 +6,7 @@ A native Kotlin Android IME starter for English, Sinhala phonetic (Singlish), an
 
 - Android Gradle Plugin `8.7.3`, Kotlin Android plugin `2.0.21`
 - `compileSdk` / `targetSdk` 35, `minSdk` 26, JDK 17
-- Runtime dependencies: AndroidX Core KTX `1.15.0` and Material Components `1.12.0`
+- Runtime dependencies: AndroidX Activity KTX `1.10.1`, AndroidX Core KTX `1.15.0`, and Material Components `1.12.0`
 - The IME declares `android.permission.BIND_INPUT_METHOD` on its service and registers `@xml/method` as platform metadata. Haptic feedback uses the `VIBRATE` permission; sound is opt-in in preferences.
 
 ## Project map
@@ -31,6 +31,9 @@ Run `./gradlew assembleDebug` from the project root on Unix-like systems. On Win
 GitHub Actions builds the debug APK on every push and on manual `workflow_dispatch`. Download the `lankakeys-debug-apk` artifact from the completed workflow run.
 
 ## Foundation and follow-up work
+
+- The app is organized into Theme, Fonts & Stickers, and Settings tabs. Theme includes category filters and live previews for Autumn Harvest, Purple Neon, Teacup Cat, Avo Cute, Butterfly Garden, Christmas Snow, Midnight Minimal, and Pastel Soft.
+- DIY theme settings persist locally in keyboard preferences. Selected gallery images are copied into app-private `files/custom-themes/`; key opacity, radius, label color, and animated overlay settings are read by the IME. No gallery permission is requested because the system content picker grants access to the selected image.
 
 - The Singlish engine now includes a starter Sri Lankan word lexicon, ordered digraphs, dependent-vowel rules, and joiner insertion for common Sinhala conjunct forms. Add a corpus and automated regression tests before release; next-word prediction is not included.
 - The Wijesekara key map includes shifted and unshifted rows but remains provisional, not a certified national layout. Verify every key against an authoritative layout before publishing.

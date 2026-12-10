@@ -2,9 +2,13 @@ package com.lankakeys.keyboard.ui
 
 import android.content.Context
 import android.animation.ValueAnimator
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Path
 import android.graphics.Paint
 import android.graphics.RectF
@@ -62,7 +66,11 @@ class KeyboardSurface(context: Context, theme: KeyboardTheme) : View(context) {
     private val effectPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val effectRect = RectF()
     private val auroraPath = Path()
+    private val imageMatrix = Matrix()
     private var backgroundShader: LinearGradient? = null
+    private var themeBitmap: Bitmap? = null
+    private var themeBitmapShader: BitmapShader? = null
+    private var loadedThemeImagePath: String? = null
     private val themePreviewShaders = mutableMapOf<String, LinearGradient>()
     private var shaderWidth = 0
     private var shaderHeight = 0
@@ -109,7 +117,7 @@ class KeyboardSurface(context: Context, theme: KeyboardTheme) : View(context) {
     private val toolbarHeight = 42f * density
     private val suggestionHeight = 34f * density
     private val gap = 4f * density
-    private val radius = 7f * density
+    private val radius: Float get() = theme.keyRadiusDp * density
     private val toolbarLabels = arrayOf("Aa", "◐", "▤", "☺")
     private val toolbarPanels = arrayOf(Panel.FONTS, Panel.THEMES, Panel.CLIPBOARD, Panel.EMOJI)
     private val toolbarActions = arrayOf(Action.STYLE, Action.THEMES, Action.CLIPBOARD, Action.EMOJI)
@@ -149,8 +157,12 @@ class KeyboardSurface(context: Context, theme: KeyboardTheme) : View(context) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         ensureBackgroundShader()
-        backgroundPaint.shader = backgroundShader
+        backgroundPaint.shader = themeBitmapShader ?: backgroundShader
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), backgroundPaint)
+        if (themeBitmapShader != null) {
+            effectPaint.color = Color.argb(46, Color.red(theme.backgroundStart), Color.green(theme.backgroundStart), Color.blue(theme.backgroundStart))
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), effectPaint)
+        }
         drawAnimatedBackground(canvas)
         if (theme.neonBorder) drawNeonBorder(canvas)
         bounds.clear()
@@ -178,6 +190,8 @@ class KeyboardSurface(context: Context, theme: KeyboardTheme) : View(context) {
         this.theme = theme
         selectedThemeKey = key
         backgroundShader = null
+        releaseThemeBitmap()
+        loadThemeBitmapIfNeeded()
         invalidate()
         updateAnimationState()
     }
@@ -217,6 +231,7 @@ class KeyboardSurface(context: Context, theme: KeyboardTheme) : View(context) {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        loadThemeBitmapIfNeeded()
         updateAnimationState()
     }
 
@@ -226,6 +241,7 @@ class KeyboardSurface(context: Context, theme: KeyboardTheme) : View(context) {
         lastFrameNanos = 0L
         rippleAnimator?.cancel()
         rippleAnimator = null
+        releaseThemeBitmap()
         super.onDetachedFromWindow()
     }
 
@@ -244,6 +260,7 @@ class KeyboardSurface(context: Context, theme: KeyboardTheme) : View(context) {
         backgroundShader = null
         themePreviewShaders.clear()
         ensureBackgroundShader()
+        loadThemeBitmapIfNeeded()
     }
 
     private fun drawAnimatedBackground(canvas: Canvas) {
@@ -253,7 +270,61 @@ class KeyboardSurface(context: Context, theme: KeyboardTheme) : View(context) {
             BackgroundMotion.ANIMALS -> drawPawsAndFireflies(canvas)
             BackgroundMotion.SNOW -> drawSnow(canvas)
             BackgroundMotion.AURORA -> drawAurora(canvas)
+            BackgroundMotion.SPARKLES -> drawSparkles(canvas)
         }
+    }
+
+    private fun drawSparkles(canvas: Canvas) {
+        val time = animationTimeSeconds
+        for (particle in particles) {
+            val x = (particle.x + kotlin.math.sin(time * 0.32f + particle.phase) * 0.03f) * width
+            val y = wrapped(particle.y + time * particle.speed * 0.5f, 1.08f) * height
+            val pulse = 0.25f + 0.75f * kotlin.math.abs(kotlin.math.sin(time * 2.4f + particle.phase))
+            val radius = (0.8f + particle.size * pulse * 1.7f) * density
+            effectPaint.color = theme.accent
+            effectPaint.alpha = (35 + pulse * 105).toInt()
+            canvas.drawCircle(x, y, radius, effectPaint)
+            if (pulse > 0.78f) {
+                canvas.drawLine(x - radius * 2.2f, y, x + radius * 2.2f, y, effectPaint)
+                canvas.drawLine(x, y - radius * 2.2f, x, y + radius * 2.2f, effectPaint)
+            }
+        }
+        effectPaint.alpha = 255
+    }
+
+    private fun loadThemeBitmapIfNeeded() {
+        val path = theme.backgroundImagePath?.takeIf { it.isNotBlank() && width > 0 && height > 0 }
+        if (path == loadedThemeImagePath && themeBitmapShader != null) return
+        releaseThemeBitmap()
+        loadedThemeImagePath = path
+        if (path == null) return
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, width, height)
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        val decoded = runCatching { BitmapFactory.decodeFile(path, options) }.getOrNull() ?: return
+        themeBitmap = decoded
+        themeBitmapShader = BitmapShader(decoded, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { shader ->
+            imageMatrix.setScale(width.toFloat() / decoded.width, height.toFloat() / decoded.height)
+            shader.setLocalMatrix(imageMatrix)
+        }
+    }
+
+    private fun releaseThemeBitmap() {
+        themeBitmapShader = null
+        themeBitmap?.takeIf { !it.isRecycled }?.recycle()
+        themeBitmap = null
+        loadedThemeImagePath = null
+    }
+
+    private fun calculateInSampleSize(sourceWidth: Int, sourceHeight: Int, targetWidth: Int, targetHeight: Int): Int {
+        var sampleSize = 1
+        while (sourceWidth / (sampleSize * 2) >= targetWidth &&
+            sourceHeight / (sampleSize * 2) >= targetHeight) sampleSize *= 2
+        return sampleSize
     }
 
     private fun drawButterflies(canvas: Canvas) {

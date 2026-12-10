@@ -29,10 +29,26 @@ class CustomKeyboardService : InputMethodService(), KeyboardSurface.Listener {
     private var selectedCandidate: String? = null
     private var fancyStyle = FancyFontConverter.Style.BOLD
     private var fancyEnabled = false
+    private val themePreferenceListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { preferences, key ->
+        if (key in THEME_PREFERENCE_KEYS && ::keyboard.isInitialized) {
+            keyboard.applyTheme(
+                ThemeEffectManager.fromPreferences(preferences),
+                preferences.getString(KEY_THEME, DEFAULT_THEME) ?: DEFAULT_THEME
+            )
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         clipboard = ClipboardHistoryManager(this)
+        getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .registerOnSharedPreferenceChangeListener(themePreferenceListener)
+    }
+
+    override fun onDestroy() {
+        getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .unregisterOnSharedPreferenceChangeListener(themePreferenceListener)
+        super.onDestroy()
     }
 
     override fun onCreateInputView(): View {
@@ -272,9 +288,15 @@ class CustomKeyboardService : InputMethodService(), KeyboardSurface.Listener {
 
     companion object {
         private const val PREFS = "keyboard_preferences"
+        private const val KEY_THEME = "keyboard_theme"
+        private const val DEFAULT_THEME = "butterfly"
         private const val KEY_HEIGHT_DP = "keyboard_height_dp"
         private const val KEY_SOUND = "sound_enabled"
         private const val KEY_HAPTIC = "haptic_intensity"
+        private val THEME_PREFERENCE_KEYS = setOf(
+            KEY_THEME, "diy_key_opacity", "diy_key_radius", "diy_key_color",
+            "diy_label_color", "diy_background_path", "diy_overlay"
+        )
     }
 }
 
