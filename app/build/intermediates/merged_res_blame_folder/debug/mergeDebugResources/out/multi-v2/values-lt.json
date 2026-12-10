@@ -1,7 +1,7 @@
 {
     "logs": [
         {
-            "outputFile": "com.lankakeys.keyboard.app-mergeDebugResources-35:/values-lt/values-lt.xml",
+            "outputFile": "com.lankakeys.keyboard.app-mergeDebugResources-31:/values-lt/values-lt.xml",
             "map": [
                 {
                     "source": "C:\\Users\\DELL\\.gradle\\caches\\8.9\\transforms\\3e85dc3a27e7bbf172ac49206d18ddee\\transformed\\core-1.15.0\\res\\values-lt\\values-lt.xml",

@@ -1,7 +1,7 @@
 {
     "logs": [
         {
-            "outputFile": "com.lankakeys.keyboard.app-mergeDebugResources-35:/values/values.xml",
+            "outputFile": "com.lankakeys.keyboard.app-mergeDebugResources-31:/values/values.xml",
             "map": [
                 {
                     "source": "C:\\dev\\app\\src\\main\\res\\values\\styles.xml",
